@@ -33,21 +33,29 @@ export default function Anniversary({ foto: FOTO, musik }) {
   const [lagu, setLagu] = useState(false);
   const audio = useRef(null);
   const [siap, setSiap] = useState(false);
+  const [termuat, setTermuat] = useState(0);
+  const tumpukan = useRef(null);
+  const memuat = termuat < FOTO.length;
 
   useEffect(() => {
     const [y, m, d] = TANGGAL_JADIAN.split("-").map(Number);
     setHari(Math.max(0, Math.floor((Date.now() - new Date(y, m - 1, d)) / 86400000)));
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) setMain(false);
-    // Tunggu semua foto termuat, lalu tahan foto terlama sebentar
+    // Hitung foto yang sudah selesai diunduh dan siap tampil
+    let batal = false;
     let timer;
+    setTermuat(0);
+    const gambar = [...tumpukan.current.querySelectorAll("img")];
     Promise.all(
-      FOTO.map((f) => new Promise((selesai) => {
-        const img = new Image();
-        img.onload = img.onerror = selesai;
-        img.src = f.src;
-      }))
-    ).then(() => { timer = setTimeout(() => setSiap(true), 1500); });
-    return () => clearTimeout(timer);
+      gambar.map((img) =>
+        img.decode().catch(() => {}).then(() => {
+          if (!batal) setTermuat((n) => n + 1);
+        })
+      )
+    ).then(() => {
+      if (!batal) timer = setTimeout(() => setSiap(true), 1500);
+    });
+    return () => { batal = true; clearTimeout(timer); };
   }, [FOTO]);
 
   useEffect(() => {
@@ -93,6 +101,19 @@ export default function Anniversary({ foto: FOTO, musik }) {
         </span>
       ))}
 
+      {memuat && (
+        <div role="status" className="fixed inset-0 z-50 flex flex-col items-center justify-center gap-4 bg-gradient-to-b from-[#cfeaff] to-[#ffd9e8]">
+          <p className={`${tulisan.className} text-3xl`}>Memuat kenangan kita…</p>
+          <div className="h-3 w-56 overflow-hidden rounded-full bg-white">
+            <div
+              className="h-full bg-[#ff9fc4] transition-all"
+              style={{ width: `${(termuat / FOTO.length) * 100}%` }}
+            />
+          </div>
+          <p>{termuat} dari {FOTO.length} foto</p>
+        </div>
+      )}
+
       <header className="z-10 text-center">
         <h1 className={`${serif.className} text-4xl sm:text-5xl`}>Satu tahun, {NAMA}</h1>
         <p className={`${tulisan.className} mt-2 min-h-8 text-2xl`}>
@@ -111,19 +132,19 @@ export default function Anniversary({ foto: FOTO, musik }) {
           style={{ transform: `rotate(${MIRING[index % MIRING.length]}deg)` }}
         >
           <div className="aspect-[4/5] overflow-hidden bg-gradient-to-br from-[#a9d8ff] to-[#ffbdd6]">
-            {foto ? (
-              <img
-                key={tick}
-                src={foto.src}
-                alt={caption}
-                className="gerak h-full w-full object-cover"
-                style={{ animation: "jepret .3s ease-out" }}
-              />
-            ) : (
-              <div className="flex h-full items-center justify-center p-4">
-                Masukkan foto ke folder public/photos
-              </div>
-            )}
+            {/* Semua foto dipasang sekali, hanya yang aktif yang terlihat */}
+            <div ref={tumpukan} className="relative h-full w-full">
+              {FOTO.map((f, i) => (
+                <img
+                  key={f.src}
+                  src={f.src}
+                  alt=""
+                  className={`gerak absolute inset-0 h-full w-full object-cover ${i === index ? "opacity-100" : "opacity-0"}`}
+                  style={{ animation: i === index ? "jepret .3s ease-out" : "none" }}
+                />
+              ))}
+              {!foto && <p className="p-4">Masukkan foto ke folder public/photos</p>}
+            </div>
           </div>
           <figcaption className={`${tulisan.className} mt-3 flex min-h-16 items-center justify-center text-2xl leading-tight`}>
             {caption}
