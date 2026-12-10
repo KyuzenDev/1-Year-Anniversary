@@ -1,69 +1,47 @@
-import Image from "next/image";
+// Server component: membaca folder foto & musik, lalu mengurutkan dari terlama ke terbaru
+import fs from "node:fs";
+import path from "node:path";
+import exifr from "exifr";
+import Anniversary from "./Anniversary";
 
-export default function Home() {
-  return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert h-5 w-[100px]"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the{" "}
-            <code className="rounded bg-black/[.06] px-1.5 py-0.5 font-mono text-[0.9em] dark:bg-white/[.08]">
-              page.js
-            </code>{" "}
-            file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
-        </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert h-[14px] w-4"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={14}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
-      </main>
-    </div>
+const daftar = (folder, pola) => {
+  const dir = path.join(process.cwd(), "public", folder);
+  return fs.existsSync(dir) ? fs.readdirSync(dir).filter((n) => pola.test(n)) : [];
+};
+
+// Contoh yang terbaca: IMG-20250103-WA0001, Screenshot_20250103_102211, 2025-01-03
+function tanggalDariNama(nama) {
+  // Angka 13 digit = timestamp (milidetik), contoh: ..._1764908975662.jpg
+  const stempel = nama.match(/(?<!\d)1[5-9]\d{11}(?!\d)/);
+  if (stempel) return new Date(Number(stempel[0]));
+  const m = nama.match(
+    /(20\d{2})[-_.]?(0[1-9]|1[0-2])[-_.]?(0[1-9]|[12]\d|3[01])(?:[-_ at]*(\d{2})[-.]?(\d{2})[-.]?(\d{2}))?/
   );
+  if (!m) return null;
+  const [, y, bl, tg, j = 0, mn = 0, dt = 0] = m;
+  return new Date(+y, bl - 1, +tg, +j, +mn, +dt);
+}
+
+async function infoFoto(nama) {
+  const file = path.join(process.cwd(), "public", "photos", nama);
+  let tgl = null;
+  try {
+    tgl = (await exifr.parse(file, ["DateTimeOriginal"]))?.DateTimeOriginal;
+  } catch {}
+  tgl = tgl || tanggalDariNama(nama);
+  return {
+    nama,
+    src: `/photos/${encodeURIComponent(nama)}`,
+    waktu: (tgl || fs.statSync(file).mtime).getTime(),
+    tanggal: tgl
+      ? tgl.toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric" })
+      : "",
+  };
+}
+
+export default async function Page() {
+  const foto = await Promise.all(daftar("photos", /\.(jpe?g|png|webp|gif)$/i).map(infoFoto));
+  foto.sort((a, b) => a.waktu - b.waktu || a.nama.localeCompare(b.nama, "id", { numeric: true }));
+  const lagu = daftar("music", /\.(mp3|m4a|ogg|wav)$/i)[0];
+  return <Anniversary foto={foto} musik={lagu ? `/music/${encodeURIComponent(lagu)}` : null} />;
 }
