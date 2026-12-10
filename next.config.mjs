@@ -3,7 +3,6 @@ const nextConfig = {
   /* config options here */
   cacheComponents: true,
   partialPrefetching: true,
-    serverExternalPackages: ["exifr"],
   turbopack: {
     rules: {
       "*.css": {
